@@ -2629,15 +2629,22 @@ def main():
             assert duty_cmd.endswith("123")
             print("Test5 OK: duty 12.3% → d123")
 
-            # Test6: clamp extremes
-            cm = build_fy_cmds(1000, 120.0, 0.0, "Sine", duty=123.4, ch=1)
+            # Test6: amplitude safety boundaries and duty/offset clamps
+            cm = build_fy_cmds(1000, FY_MAX_VPP, 0.0, "Sine", duty=123.4, ch=1)
             assert any(x.endswith("999") for x in cm if x.startswith("bd"))
             assert cm[-1].endswith(f"{FY_MAX_VPP:0.2f}")
-            cm2 = build_fy_cmds(1000, -5.0, 0.005, "Sine", duty=0.04, ch=2)
+            cm2 = build_fy_cmds(1000, 0.0, 0.005, "Sine", duty=0.04, ch=2)
             assert cm2[-1].endswith("0.00")
             assert any(x.endswith("000") for x in cm2 if x.startswith("dd"))
             assert not any(x.endswith("0.01") for x in cm2 if x.startswith("do"))
-            print(f"Test6 OK: clamps for duty/amp/offset (amp ≤ {FY_MAX_VPP:.2f} Vpp)")
+            for unsafe_amp in (120.0, -5.0):
+                try:
+                    build_fy_cmds(1000, unsafe_amp, 0.0, "Sine", ch=1)
+                except FYError:
+                    pass
+                else:
+                    raise AssertionError(f"Unsafe amplitude {unsafe_amp} Vpp was accepted")
+            print(f"Test6 OK: amplitude safety (0–{FY_MAX_VPP:.2f} Vpp), duty/offset clamps")
 
             # Test7: IEEE block decode
             raw = b"#3100" + bytes(range(100)) + b"extra"
